@@ -1,0 +1,33 @@
+{
+  "split": {
+    "train": [
+      "S4",
+      "S7",
+      "S8",
+      "S9",
+      "S10",
+      "S11",
+      "S15",
+      "S16",
+      "S17"
+    ],
+    "val": [
+      "S5",
+      "S6",
+      "S14"
+    ],
+    "test": [
+      "S2",
+      "S3",
+      "S13"
+    ],
+    "seed": 42
+  },
+  "window_config": {
+    "window_seconds": 30.0,
+    "overlap": 0.5,
+    "min_valid_fraction": 0.95,
+    "majority_fraction": 0.95
+  },
+  "task_mode": "binary_stress"
+}
