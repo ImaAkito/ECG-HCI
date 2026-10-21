@@ -1,0 +1,88 @@
+{
+  "configuration_sha256": "6a5cbfaf2d4beae86e20659a67db7a1f4a68962ee5cdf96773f406d0998e8f0f",
+  "settings": {
+    "protocol": "repeated_holdout",
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "epochs": 12,
+    "batch_size": 32,
+    "target_fs": 256,
+    "include_cnn": true,
+    "device": "auto",
+    "window_config": {
+      "window_seconds": 30,
+      "overlap": 0.5,
+      "min_valid_fraction": 0.95,
+      "majority_fraction": 0.95
+    },
+    "provenance": {
+      "source": "WESAD",
+      "url": "https://uni-siegen.sciebo.de/s/HGdUkoNlW1Ub0Gx/download",
+      "archive_sha1": "bae786bf599ef28e42e1c2e18da9b84d685e84e7",
+      "subjects": [
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10",
+        "S11",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S17"
+      ],
+      "sampling_rate_hz": 700,
+      "conversion": "Chest ECG cast to float32, labels to int16; no filtering or relabeling"
+    },
+    "cache_keys": {
+      "S2": "windows_f5ab4ed03cfb13341ae1e782f63cc468edf74f1ae0d29a00ebd211c0165bfa17",
+      "S3": "windows_f4d5817d7b4bf3eb8b92a0f98c1cf041097a56e66492ba6474be0722ce48831f",
+      "S4": "windows_03b1c5f69f1942b90fd2170855c32aa2194b0f398e5d10d26c0afc24abc7cb20",
+      "S5": "windows_c77a695e3ccbf5c662c82d286b659a45cfa25ab8461b58b56eb3feafbe1ac13d",
+      "S6": "windows_8d20d35534a7c1fe7cee28f9c5530895fa51354cc15d1010b76bab445ada7576",
+      "S7": "windows_b2ac65443dc0ace7fe985129f984322c00ad04735e7fed05a9b53d8edc67f5bd",
+      "S8": "windows_689e330a6d510f06fddec5289a940473decf021f314f2e939e0b2358beeefaaa",
+      "S9": "windows_9637bc294e245a6c9be4f84a137f6dfe92ac10a99ef214cf4cd1b54d15bfede6",
+      "S10": "windows_8a1da574e01044ba7fec2cee5d8a9e7f7ccec5da6fde620cd8d8b51ffd31b0c9",
+      "S11": "windows_4c44252382f8ff51ed089e962bb4655f8a3c9133efdd52f5fb984c4f0438cd7a",
+      "S13": "windows_5f5adb70ba758693101d5a57ff67338123971847e50959d78cd205844e3f17ee",
+      "S14": "windows_d415b92a4fd76389daec7fc96728698198ccc2bef9a2c5d555f34c5157a98384",
+      "S15": "windows_2a99dd4fa749ad3de76366dc6b1facda881889adad86955806a016853c8b079e",
+      "S16": "windows_8ea6a3395b8e21c21916836713ad19aa797d5d816c44042e837354ae7f4d502b",
+      "S17": "windows_4e555ec88fc6745cf204ea80400f4b4a0f74707b79c7c9c9620b118ae65b01c4"
+    },
+    "implementation": {
+      "evaluation.py": "b03508b87d837b97127c635d3bc103d9cc7269c551b45188c1f9d9c503d2d625",
+      "neural.py": "c43199ac5c93eeacc5ea2abc0dc8854bb0da15b0cc36cb06bf74d5115c447688",
+      "calibration.py": "866bf8234c5461fb9f1512ff97578197c019a0086ff7c3fc9fcf1909fd2e2afb",
+      "bundle.py": "21e3b4c26fd08fd6e920f54a93e5e809cd076e953f8712560f184053f78c6bfa",
+      "quality.py": "321996358129ac540b38461ff05d6533e94442e086d511fd7bf5ee387ddfd915"
+    }
+  },
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "dependencies": {
+      "numpy": "2.4.6",
+      "scipy": "1.15.2",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.7.1",
+      "torch": "2.8.0+cu128",
+      "wfdb": "4.3.0",
+      "matplotlib": "3.10.1",
+      "streamlit": "1.48.1",
+      "fastapi": "0.115.6",
+      "uvicorn": "0.34.0",
+      "pytest": "8.3.4"
+    },
+    "git_revision": "89c6685d4a5ce09521f261cf813851bd390cbf70"
+  }
+}

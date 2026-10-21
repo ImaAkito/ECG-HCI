@@ -24,6 +24,9 @@ class CnnRunContext:
     window_config: WindowConfig
     target_fs: int
     device: str
+    preprocessing_version: str = "record_v1"
+    prediction_format: str = "legacy"
+    decision_threshold: float = 0.5
 
 
 def _resolve_cnn_dir(run_dir: str | Path) -> Path:
@@ -41,6 +44,13 @@ def load_cnn_run_context(dataset_dir: str | Path, run_dir: str | Path) -> CnnRun
     dataset_dir = Path(dataset_dir)
     cnn_dir = _resolve_cnn_dir(run_dir)
     summary = json.loads((cnn_dir / "summary.json").read_text(encoding="utf-8"))
+    if summary.get("model") == "cnn":
+        manifest = json.loads((cnn_dir / "bundle/manifest.json").read_text(encoding="utf-8"))
+        fold = json.loads((cnn_dir.parent / "summary.json").read_text(encoding="utf-8"))
+        return CnnRunContext(dataset_dir, cnn_dir, "binary_stress", ["non_stress", "stress"],
+            {"test": list(fold["split"]["test"])}, WindowConfig(**manifest["window_config"]),
+            int(manifest["target_fs"]), "saved predictions", "window_v2", "evaluation_v2",
+            float(manifest["calibration"]["threshold"]))
     target_names = list(summary.get("target_names") or summary.get("class_names") or [])
     split = {key: list(value) for key, value in summary["split"].items() if key in {"train", "val", "test"}}
     config = summary["window_config"]
@@ -58,6 +68,7 @@ def load_cnn_run_context(dataset_dir: str | Path, run_dir: str | Path) -> CnnRun
         ),
         target_fs=int(summary["target_fs"]),
         device=str(summary.get("device", "unknown")),
+        preprocessing_version=str(summary.get("preprocessing_version", "record_v1")),
     )
 
 
@@ -71,6 +82,7 @@ def _cached_split_dataset(
     min_valid_fraction: float,
     majority_fraction: float,
     target_fs: int,
+    filter_scope: str,
 ):
     return collect_windowed_dataset(
         dataset_dir=dataset_dir,
@@ -84,6 +96,7 @@ def _cached_split_dataset(
         ),
         target_fs=target_fs,
         normalize=True,
+        filter_scope=filter_scope,
     )
 
 
@@ -97,13 +110,15 @@ def load_split_dataset(context: CnnRunContext, split_name: str):
         context.window_config.min_valid_fraction,
         context.window_config.majority_fraction,
         context.target_fs,
+        "window" if context.preprocessing_version == "window_v2" else "record",
     )
 
 
 def load_prediction_arrays(context: CnnRunContext, split_name: str) -> dict[str, np.ndarray]:
-    path = context.cnn_dir / f"{split_name}_predictions.npz"
-    data = np.load(path, allow_pickle=True)
-    return {key: data[key] for key in data.files}
+    path = context.cnn_dir / ("predictions.npz" if context.prediction_format == "evaluation_v2"
+                              else f"{split_name}_predictions.npz")
+    with np.load(path, allow_pickle=True) as data:
+        return {key: data[key] for key in data.files}
 
 
 def build_prediction_table(context: CnnRunContext, split_name: str) -> pd.DataFrame:
@@ -116,6 +131,8 @@ def build_prediction_table(context: CnnRunContext, split_name: str) -> pd.DataFr
 
     if len(dataset.windows) != len(y_true):
         raise ValueError("Prediction file length does not match reconstructed dataset windows.")
+    if not np.array_equal(subjects, dataset.subjects.astype(str)) or not np.array_equal(y_true, dataset.y):
+        raise ValueError("Prediction ordering/labels do not match the reconstructed windows")
 
     records: list[dict[str, Any]] = []
     local_subject_counters: dict[str, int] = {}
@@ -139,6 +156,7 @@ def build_prediction_table(context: CnnRunContext, split_name: str) -> pd.DataFr
             "pred_label": context.target_names[int(y_pred[idx])],
             "correct": bool(y_true[idx] == y_pred[idx]),
             "pred_confidence": float(y_prob[idx, int(y_pred[idx])]),
+            "accepted": bool(predictions["accepted"][idx]) if "accepted" in predictions else None,
         }
         for class_idx, class_name in enumerate(context.target_names):
             safe_name = class_name.replace(" ", "_")
@@ -162,7 +180,11 @@ def get_window_signals(
     dataset = load_split_dataset(context, split_name)
     window = dataset.windows[global_index]
     subject_id = str(dataset.subjects[global_index])
-    raw_filtered = load_filtered_subject_ecg(str(context.dataset_dir), subject_id)[window.start : window.end]
+    if context.preprocessing_version == "window_v2":
+        record = load_subject_record(context.dataset_dir, subject_id)
+        raw_filtered = bandpass_filter(record.ecg[window.start:window.end], record.fs)
+    else:
+        raw_filtered = load_filtered_subject_ecg(str(context.dataset_dir), subject_id)[window.start : window.end]
     model_input = dataset.x[global_index]
     if model_input.ndim > 1:
         model_input = np.squeeze(model_input)
@@ -180,11 +202,21 @@ def plot_subject_probabilities(
     frame: pd.DataFrame,
     positive_class_name: str = "stress",
     positive_class_display_name: str | None = None,
+    decision_threshold: float = 0.5,
 ):
     column_name = f"prob_{positive_class_name.replace(' ', '_')}"
     class_name = positive_class_display_name or positive_class_name
     fig, ax = plt.subplots(figsize=(10, 3.8))
-    ax.plot(frame["start_sec"], frame[column_name], color="#1f77b4", linewidth=1.5)
+    times = frame["start_sec"].to_numpy(dtype=float)
+    values = frame[column_name].to_numpy(dtype=float)
+    if len(times) > 1:
+        nominal_step = float(np.median(np.diff(times)))
+        breaks = np.flatnonzero(np.diff(times) > nominal_step * 1.5) + 1
+        times = np.insert(times, breaks, np.nan)
+        values = np.insert(values, breaks, np.nan)
+    ax.plot(times, values, color="#1f77b4", linewidth=1.5)
+    ax.axhline(decision_threshold, color="#666666", linestyle="--", linewidth=0.8,
+               label=f"Порог {decision_threshold:.2f}")
     incorrect = frame[~frame["correct"]]
     if not incorrect.empty:
         ax.scatter(

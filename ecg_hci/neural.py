@@ -18,6 +18,7 @@ The code is designed for binary or multiclass problems.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import random
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 
@@ -32,6 +33,7 @@ from ecg_hci.metrics import (
     save_json,
 )
 from ecg_hci.preprocessing import WindowConfig
+from ecg_hci.splits import validate_subject_split
 from ecg_hci.visualization import (
     build_error_table,
     plot_confusion_matrix,
@@ -71,6 +73,7 @@ def set_seed(seed: int) -> None:
     """Seed numpy and torch for reproducible experiments."""
 
     np.random.seed(seed)
+    random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.deterministic = True
@@ -232,6 +235,16 @@ class ECGWindowDataset(Dataset):
     @property
     def num_classes(self) -> int:
         return int(np.max(self.labels)) + 1 if len(self.labels) else 0
+
+
+class ECGAugmentation:
+    """Small signal perturbations applied to training windows only."""
+
+    def __call__(self, window: torch.Tensor) -> torch.Tensor:
+        gain = torch.empty(1).uniform_(0.9, 1.1)
+        noise = torch.randn_like(window) * torch.empty(1).uniform_(0, 0.025)
+        shift = int(torch.randint(-64, 65, (1,)).item())
+        return torch.roll(window * gain + noise, shifts=shift, dims=-1)
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +608,7 @@ def load_checkpoint(
 ) -> dict[str, Any]:
     """Load a checkpoint and optionally restore model / optimizer states."""
 
-    checkpoint = torch.load(Path(path), map_location=map_location)
+    checkpoint = torch.load(Path(path), map_location=map_location, weights_only=True)
     if model is not None:
         model.load_state_dict(checkpoint["model_state_dict"])
     if optimizer is not None and "optimizer_state_dict" in checkpoint:
@@ -628,6 +641,8 @@ def fit_model(
 
     device = torch.device(device)
     model = model.to(device)
+    if epochs < 1 or patience < 1 or len(train_loader) == 0 or len(val_loader) == 0:
+        raise ValueError("Training requires positive epochs/patience and nonempty loaders")
 
     if optimizer is None:
         optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -664,6 +679,8 @@ def fit_model(
         history["val_metrics"].append(val_result["metrics"])
 
         val_score = float(val_result["metrics"]["f1_macro"])
+        print(f"Epoch {epoch}/{epochs}: train loss={train_result['loss']:.4f}, "
+              f"val loss={val_result['loss']:.4f}, val macro F1={val_score:.4f}", flush=True)
         if best_state is None or val_score > stopper.best_score + min_delta:
             best_state = {
                 "model_state_dict": {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
@@ -723,6 +740,7 @@ def _resolve_device(device: torch.device | str) -> torch.device:
 
 
 def _resolve_split_subjects(split: Mapping[str, Any]) -> dict[str, list[str]]:
+    validate_subject_split(dict(split))
     return {
         "train": [str(item) for item in split["train"]],
         "val": [str(item) for item in split["val"]],
@@ -770,15 +788,18 @@ def run_cnn_experiment(
     labels = sorted(int(item) for item in np.unique(split_datasets["train"].y))
     target_names = task_target_names(task_mode)
 
-    train_dataset = ECGWindowDataset(split_datasets["train"].x, split_datasets["train"].y, normalize=False)
+    train_dataset = ECGWindowDataset(split_datasets["train"].x, split_datasets["train"].y,
+                                     normalize=False, transform=ECGAugmentation())
+    ordered_train_dataset = ECGWindowDataset(split_datasets["train"].x, split_datasets["train"].y)
     val_dataset = ECGWindowDataset(split_datasets["val"].x, split_datasets["val"].y, normalize=False)
     test_dataset = ECGWindowDataset(split_datasets["test"].x, split_datasets["test"].y, normalize=False)
 
     train_loader = make_dataloader(
         train_dataset,
         batch_size=batch_size,
-        weighted_sampler=True,
+        shuffle=True,
     )
+    train_eval_loader = make_dataloader(ordered_train_dataset, batch_size=batch_size)
     val_loader = make_dataloader(val_dataset, batch_size=batch_size)
     test_loader = make_dataloader(test_dataset, batch_size=batch_size)
 
@@ -804,7 +825,7 @@ def run_cnn_experiment(
 
     evaluation_payload: dict[str, dict[str, Any]] = {}
     for split_name, loader, dataset in (
-        ("train", train_loader, split_datasets["train"]),
+        ("train", train_eval_loader, split_datasets["train"]),
         ("val", val_loader, split_datasets["val"]),
         ("test", test_loader, split_datasets["test"]),
     ):
@@ -855,7 +876,9 @@ def run_cnn_experiment(
             y_true=raw_eval["y_true"],
             y_pred=raw_eval["y_pred"],
             y_prob=raw_eval["y_prob"],
-            subjects=dataset.subjects,
+            subjects=dataset.subjects.astype(str),
+            start_sample=np.asarray([window.start for window in dataset.windows]),
+            end_sample=np.asarray([window.end for window in dataset.windows]),
         )
         error_table = build_error_table(
             subjects=dataset.subjects,
@@ -875,6 +898,9 @@ def run_cnn_experiment(
     save_figure(f1_fig, plots_dir / "training_macro_f1.png")
     summary = {
         "task_mode": task_mode,
+        "preprocessing_version": "window_v2",
+        "balancing": "class_weight_only",
+        "augmentation": "training_only_gain_noise_shift",
         "target_names": target_names,
         "split": split_subjects,
         "window_config": {

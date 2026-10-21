@@ -3,9 +3,26 @@ __pycache__/
 *.pyo
 
 .venv/
+.venv*/
 .pytest_cache/
 .mypy_cache/
 .streamlit/
+*.egg-info/
+build/
+dist/
+*.zip
+*.sqlite*
+.env
+cache/
+data/
+models/*
+!models/README.md
+!models/wesad_v2/
+!models/wesad_v2/**
+!models/demo/
+models/demo/*
+!models/demo/manifest.json
+!models/demo/weights.pt
 
 WESAD/
 results/

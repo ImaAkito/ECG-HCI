@@ -29,12 +29,14 @@ def compute_classification_metrics(
     weighted_precision, weighted_recall, weighted_f1, _ = precision_recall_fscore_support(
         y_true,
         y_pred,
+        labels=labels,
         average="weighted",
         zero_division=0,
     )
     macro_precision, macro_recall, macro_f1, _ = precision_recall_fscore_support(
         y_true,
         y_pred,
+        labels=labels,
         average="macro",
         zero_division=0,
     )

@@ -1,0 +1,8 @@
+{
+  "browser_errors": [],
+  "streamlit_exceptions": [],
+  "processed_signal_seconds": 30,
+  "completed_model_windows": 1,
+  "screenshot": "artifacts\\ui_check\\live_app.png",
+  "scope": "real WESAD replay UI"
+}

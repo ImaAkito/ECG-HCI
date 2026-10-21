@@ -87,7 +87,7 @@ def plot_model_comparison(
     return fig
 
 
-def plot_history_curves(history: dict[str, list[Any]], title_prefix: str) -> tuple[plt.Figure, plt.Figure]:
+def plot_history_curves(history: dict[str, list[Any]], title_prefix: str = "Обучение CNN") -> tuple[plt.Figure, plt.Figure]:
     epochs = np.arange(1, len(history["train_loss"]) + 1)
     train_loss = np.asarray(history["train_loss"], dtype=float)
     val_loss = np.asarray(history["val_loss"], dtype=float)

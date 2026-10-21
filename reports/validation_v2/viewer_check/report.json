@@ -1,0 +1,7 @@
+{
+  "browser_errors": [],
+  "streamlit_exceptions": [],
+  "format": "evaluation_v2",
+  "source": "real WESAD held-out CNN predictions",
+  "screenshot": "artifacts\\viewer_check\\cnn_predictions.png"
+}

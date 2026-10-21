@@ -1,0 +1,15 @@
+# Exact direct dependency versions used for WESAD v2 experiments (Python 3.11).
+# Install torch first using the desired official CPU/CUDA index; +cpu/+cu builds satisfy ==2.8.0.
+numpy==2.4.6
+scipy==1.15.2
+pandas==2.2.3
+scikit-learn==1.7.1
+torch==2.8.0
+wfdb==4.3.0
+matplotlib==3.10.1
+streamlit==1.48.1
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.12.4
+pytest==8.3.4
+httpx==0.28.1

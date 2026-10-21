@@ -1,0 +1,98 @@
+{
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "dependencies": {
+      "numpy": "2.4.6",
+      "scipy": "1.15.2",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.7.1",
+      "torch": "2.8.0+cu128",
+      "wfdb": "4.3.0",
+      "matplotlib": "3.10.1",
+      "streamlit": "1.48.1",
+      "fastapi": "0.115.6",
+      "uvicorn": "0.34.0",
+      "pytest": "8.3.4"
+    },
+    "git_revision": null
+  },
+  "subject": "S2",
+  "runs": [
+    {
+      "scope": "single-process threaded engine, serialized model/SQLite; not distributed",
+      "data_source": "real ECG replay",
+      "predictor": "ModelBundle",
+      "users": 1,
+      "chunks": 120,
+      "elapsed_seconds": 1.281108299999687,
+      "chunks_per_second": 93.66889590835476,
+      "samples_per_second": 65568.22713584833,
+      "chunk_latency_ms_p50": 4.841900000428723,
+      "chunk_latency_ms_p95": 89.83864000092579,
+      "inference_latency_ms_p50": 97.855800000616,
+      "inference_latency_ms_p95": 112.04050999986066,
+      "chunk_payload_bound_bytes": 5600,
+      "memory_note": "buffer and numeric payload bounds only; not process RSS, JSON, model, or source arrays",
+      "active_sessions": 1,
+      "database_rows": {
+        "sessions": 1,
+        "events": 7
+      },
+      "buffer_bytes": 84000,
+      "max_buffer_bytes": 84000,
+      "queue_capacity_chunks": 1,
+      "peak_pending_chunks": 1
+    },
+    {
+      "scope": "single-process threaded engine, serialized model/SQLite; not distributed",
+      "data_source": "real ECG replay",
+      "predictor": "ModelBundle",
+      "users": 8,
+      "chunks": 960,
+      "elapsed_seconds": 8.873267799999667,
+      "chunks_per_second": 108.19013035986991,
+      "samples_per_second": 75733.09125190893,
+      "chunk_latency_ms_p50": 43.69655000027706,
+      "chunk_latency_ms_p95": 243.10113000092312,
+      "inference_latency_ms_p50": 68.56354999945324,
+      "inference_latency_ms_p95": 85.97844999985682,
+      "chunk_payload_bound_bytes": 44800,
+      "memory_note": "buffer and numeric payload bounds only; not process RSS, JSON, model, or source arrays",
+      "active_sessions": 8,
+      "database_rows": {
+        "sessions": 8,
+        "events": 56
+      },
+      "buffer_bytes": 672000,
+      "max_buffer_bytes": 672000,
+      "queue_capacity_chunks": 8,
+      "peak_pending_chunks": 8
+    },
+    {
+      "scope": "single-process threaded engine, serialized model/SQLite; not distributed",
+      "data_source": "real ECG replay",
+      "predictor": "ModelBundle",
+      "users": 32,
+      "chunks": 3840,
+      "elapsed_seconds": 38.28626509999958,
+      "chunks_per_second": 100.29706449480867,
+      "samples_per_second": 70207.94514636607,
+      "chunk_latency_ms_p50": 256.39105000027484,
+      "chunk_latency_ms_p95": 693.7466249999486,
+      "inference_latency_ms_p50": 81.38125000004948,
+      "inference_latency_ms_p95": 137.05444500010344,
+      "chunk_payload_bound_bytes": 179200,
+      "memory_note": "buffer and numeric payload bounds only; not process RSS, JSON, model, or source arrays",
+      "active_sessions": 32,
+      "database_rows": {
+        "sessions": 32,
+        "events": 224
+      },
+      "buffer_bytes": 2688000,
+      "max_buffer_bytes": 2688000,
+      "queue_capacity_chunks": 32,
+      "peak_pending_chunks": 32
+    }
+  ]
+}

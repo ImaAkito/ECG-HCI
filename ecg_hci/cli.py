@@ -44,6 +44,60 @@ def build_parser() -> argparse.ArgumentParser:
     run_all.add_argument("--patience", type=int, default=4)
     run_all.add_argument("--device", type=str, default="auto")
 
+    prepare = subparsers.add_parser("prepare-data", help="Verify official WESAD ZIP and retain ECG/labels.")
+    prepare.add_argument("--archive", type=Path, required=True)
+    prepare.add_argument("--output-dir", type=Path, default=Path("WESAD"))
+
+    fixture = subparsers.add_parser("make-fixture", help="Create synthetic engineering data, not WESAD.")
+    fixture.add_argument("--output-dir", type=Path, required=True)
+    fixture.add_argument("--subjects", type=int, default=8)
+
+    evaluation = subparsers.add_parser("evaluate", help="Subject-disjoint LOSO or repeated holdout with calibration.")
+    evaluation.add_argument("--dataset-dir", type=Path, required=True)
+    evaluation.add_argument("--output-dir", type=Path, required=True)
+    evaluation.add_argument("--protocol", choices=["loso", "repeated_holdout"], default="loso")
+    evaluation.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
+    evaluation.add_argument("--skip-cnn", action="store_true")
+    evaluation.add_argument("--epochs", type=int, default=12)
+    evaluation.add_argument("--batch-size", type=int, default=32)
+    evaluation.add_argument("--device", default="auto")
+    evaluation.add_argument("--target-fs", type=int, default=256)
+    evaluation.add_argument("--window-seconds", type=float, default=30)
+    evaluation.add_argument("--overlap", type=float, default=0.5)
+    evaluation.add_argument("--max-folds", type=int, default=None)
+
+    serve = subparsers.add_parser("serve", help="Serve the local streaming ECG API.")
+    serve.add_argument("--bundle-dir", type=Path, required=True)
+    serve.add_argument("--db-path", type=Path, default=Path("artifacts/hci_events.sqlite3"))
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+
+    for command in ("benchmark", "replay"):
+        runtime = subparsers.add_parser(command, help=f"Run a measured {command} through the streaming engine.")
+        runtime.add_argument("--bundle-dir", type=Path, required=True)
+        runtime.add_argument("--dataset-dir", type=Path, required=True)
+        runtime.add_argument("--subject", required=True)
+        runtime.add_argument("--output-dir", type=Path, required=True)
+        runtime.add_argument("--seconds", type=int, default=120)
+        if command == "benchmark":
+            runtime.add_argument("--users", type=int, nargs="+", default=[1, 8, 32])
+
+    robustness = subparsers.add_parser("robustness", help="Evaluate held-out ECG under controlled noise.")
+    robustness.add_argument("--bundle-dir", type=Path, required=True)
+    robustness.add_argument("--dataset-dir", type=Path, required=True)
+    robustness.add_argument("--subjects", nargs="+", required=True)
+    robustness.add_argument("--output-dir", type=Path, required=True)
+
+    environment = subparsers.add_parser("environment", help="Save versions actually installed.")
+    environment.add_argument("--output", type=Path, default=Path("artifacts/environment.json"))
+
+    study = subparsers.add_parser("analyze-study", help="Analyze participant pairs without synthesizing responses.")
+    study.add_argument("--database", type=Path, required=True)
+    study.add_argument("--output-dir", type=Path, required=True)
+
+    analysis = subparsers.add_parser("export-analysis", help="Export final publication figures from completed runs.")
+    analysis.add_argument("--run-dir", type=Path, required=True)
+
     return parser
 
 
@@ -168,6 +222,46 @@ def run_all(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if args.command == "export-analysis":
+        from ecg_hci.analysis import export_analysis
+        export_analysis(args.run_dir)
+        return
+    if args.command == "analyze-study":
+        from ecg_hci.study import analyze_study
+        analyze_study(args.database, args.output_dir)
+        return
+    if args.command == "prepare-data":
+        from ecg_hci.ingest import prepare_archive
+        prepare_archive(args.archive, args.output_dir)
+        return
+    if args.command == "make-fixture":
+        from ecg_hci.synthetic import make_fixture_dataset
+        make_fixture_dataset(args.output_dir, subjects=args.subjects)
+        return
+    if args.command == "evaluate":
+        from ecg_hci.evaluation import run_evaluation
+        run_evaluation(dataset_dir=args.dataset_dir, output_dir=args.output_dir,
+                       protocol=args.protocol, seeds=args.seeds, include_cnn=not args.skip_cnn,
+                       epochs=args.epochs, batch_size=args.batch_size, target_fs=args.target_fs,
+                       device=args.device, window_config=WindowConfig(args.window_seconds, args.overlap),
+                       max_folds=args.max_folds)
+        return
+    if args.command == "serve":
+        import uvicorn
+        from ecg_hci.service import create_app
+        uvicorn.run(create_app(bundle_dir=args.bundle_dir, db_path=args.db_path), host=args.host, port=args.port)
+        return
+    if args.command in {"benchmark", "replay"}:
+        run_streaming_command(args)
+        return
+    if args.command == "robustness":
+        from ecg_hci.robustness import run_robustness
+        run_robustness(args.dataset_dir, args.bundle_dir, args.subjects, args.output_dir)
+        return
+    if args.command == "environment":
+        from ecg_hci.environment import environment_manifest
+        save_json(environment_manifest(), args.output)
+        return
     if args.command == "describe":
         run_describe(args)
         return
@@ -181,6 +275,35 @@ def main() -> None:
         run_all(args)
         return
     raise ValueError(f"Unsupported command: {args.command}")
+
+
+def run_streaming_command(args: argparse.Namespace) -> None:
+    from ecg_hci.bundle import ModelBundle
+    from ecg_hci.environment import environment_manifest
+    from ecg_hci.streaming import StreamingEngine, benchmark_streaming
+    from ecg_hci.wesad import load_subject_record
+
+    bundle = ModelBundle.load(args.bundle_dir)
+    record = load_subject_record(args.dataset_dir, args.subject)
+    if args.seconds < bundle.window_config.window_seconds or len(record.ecg) < args.seconds * record.fs:
+        raise ValueError("Replay must contain at least one complete model window and fit inside the recording")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    if args.command == "benchmark":
+        rows = [benchmark_streaming(bundle, users=n, chunks_per_user=args.seconds, real_ecg=record.ecg)
+                for n in args.users]
+        save_json({"environment": environment_manifest(), "subject": args.subject, "runs": rows},
+                  args.output_dir / "benchmark.json")
+        return
+    engine = StreamingEngine(bundle, db_path=args.output_dir / "events.sqlite3")
+    try:
+        session = engine.create_session(args.subject)["session_id"]
+        events = []
+        for offset in range(0, args.seconds * record.fs, record.fs):
+            events.extend(engine.ingest(session, record.ecg[offset:offset + record.fs], record.fs, offset)["events"])
+        save_json({"subject": args.subject, "session_id": session, "events": events,
+                   "environment": environment_manifest()}, args.output_dir / "replay.json")
+    finally:
+        engine.close()
 
 
 if __name__ == "__main__":

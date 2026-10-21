@@ -1,0 +1,48 @@
+{
+  "engineering_complete": true,
+  "checks": {
+    "loso_v2": {
+      "passed": true,
+      "folds": 45,
+      "bundles_reloaded": 90
+    },
+    "holdout_v2": {
+      "passed": true,
+      "folds": 3,
+      "bundles_reloaded": 6
+    },
+    "window10_v2": {
+      "passed": true,
+      "folds": 15,
+      "bundles_reloaded": 15
+    },
+    "test-results.xml": {
+      "passed": true,
+      "tests": 70
+    },
+    "clean-test-results.xml": {
+      "passed": true,
+      "tests": 70
+    },
+    "ui": {
+      "passed": true
+    },
+    "offline_viewer": {
+      "passed": true
+    },
+    "published_baseline": {
+      "passed": true
+    },
+    "published_cnn": {
+      "passed": true
+    },
+    "benchmark": {
+      "passed": true
+    },
+    "robustness": {
+      "passed": true
+    }
+  },
+  "human_study": "Deferred by user; no human efficacy claims",
+  "distributed_cluster": "Not claimed; measured single-process streaming"
+}

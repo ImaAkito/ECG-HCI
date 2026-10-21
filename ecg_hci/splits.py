@@ -21,6 +21,8 @@ def make_subject_split(
     test_size: float = 0.2,
     seed: int = 42,
 ) -> SubjectSplit:
+    if len(set(subject_ids)) != len(subject_ids):
+        raise ValueError("Subject IDs must be unique")
     if len(subject_ids) < 5:
         raise ValueError("Need at least 5 subjects for a meaningful train/val/test split.")
     if val_size <= 0.0 or test_size <= 0.0 or val_size + test_size >= 1.0:
@@ -41,4 +43,17 @@ def make_subject_split(
     val = sorted(shuffled[n_train : n_train + n_val], key=lambda item: int(item[1:]))
     test = sorted(shuffled[n_train + n_val :], key=lambda item: int(item[1:]))
     return SubjectSplit(train=train, val=val, test=test, seed=seed)
+
+
+def validate_subject_split(split: dict) -> None:
+    seen: set[str] = set()
+    for name in ("train", "val", "calibration", "test"):
+        if name == "calibration" and name not in split:
+            continue
+        values = list(split.get(name, []))
+        if not values or len(values) != len(set(values)):
+            raise ValueError(f"Split {name} is empty or contains duplicate subjects")
+        if seen.intersection(values):
+            raise ValueError(f"Subject leakage in split {name}")
+        seen.update(values)
 

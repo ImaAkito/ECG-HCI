@@ -1,118 +1,150 @@
-# ECG-HCI on WESAD
+# ECG-HCI: оценка состояния по ЭКГ
 
-This project implements the practical part of an ECG-based HCI experiment on top of the WESAD dataset.
+Исследовательский проект: сравнение HRV-классификаторов и 1D CNN для задачи
+«стресс / без стресса», проверка переноса на новых испытуемых и демонстрация
+адаптивного интерфейса на последовательно поступающих фрагментах ЭКГ.
 
-The repository contains the source code, reports, and lightweight experiment artifacts. The raw WESAD dataset is intentionally not stored in Git because of its size.
+## Установка
 
-Implemented priorities:
+Python 3.11+. Из корня проекта:
 
-- WESAD loading from `*.pkl`
-- ECG filtering, normalization, and windowing
-- Subject-wise `train/val/test` split
-- HRV baseline features and classical ML models
-- Raw ECG 1D CNN model
-- Unified evaluation with accuracy, precision, recall, F1, macro F1, and confusion matrix
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -c constraints-runtime.txt -e ".[dev]"
+python -m pytest -q
+```
 
-Default task:
+Для CPU можно предварительно установить PyTorch из официального CPU-индекса:
 
-- Binary classification: `stress` vs `non-stress`
-- WESAD labels are interpreted as:
-  - `0`: transient / undefined, ignored
-  - `1`: baseline
-  - `2`: stress
-  - `3`: amusement
-  - `4`: meditation
-  - `5/6/7`: ignored
+```powershell
+python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+```
 
-Default experiment choices:
+## Данные
 
-- Window length: `30` seconds
-- Overlap: `50%`
-- Chest ECG sampling rate: `700 Hz`
-- Neural branch resampling: `256 Hz`
+WESAD скачивается отдельно с [сайта авторов](https://ubi29.informatik.uni-siegen.de/usi/data_wesad.html).
+Использование датасета регулируется условиями авторов; данные не распространяются
+с исходниками. [Описание UCI](https://archive.ics.uci.edu/dataset/465/wesad+wearable+stress+and+affect+detection).
 
-## Structure
+Можно использовать исходную структуру `WESAD/S2/S2.pkl` или подготовить компактные
+записи из официального архива. Команда проверяет SHA1 архива и сохраняет только
+нагрудную ЭКГ, метки и частоту дискретизации:
 
-- `ecg_hci/wesad.py` - dataset loading and window preparation
-- `ecg_hci/preprocessing.py` - ECG filtering, resampling, normalization
-- `ecg_hci/splits.py` - subject-wise data splitting
-- `ecg_hci/metrics.py` - metric computation and reporting
-- `ecg_hci/hrv.py` - HRV features and R-peak handling
-- `ecg_hci/baseline.py` - Logistic Regression and Random Forest baseline
-- `ecg_hci/neural.py` - PyTorch 1D CNN pipeline
-- `ecg_hci/cli.py` - runnable experiment entry points
-
-## Quick Start
-
-1. Download WESAD separately and unpack it into a local `WESAD/` folder in the project root.
-2. Install dependencies from `requirements.txt` or `pyproject.toml`.
-3. Run the commands below from the project root.
-
-Describe the dataset:
-
-```bash
+```powershell
+curl.exe --fail --location --output WESAD.zip https://uni-siegen.sciebo.de/s/HGdUkoNlW1Ub0Gx/download
+python -m ecg_hci.cli prepare-data --archive WESAD.zip --output-dir WESAD
 python -m ecg_hci.cli describe --dataset-dir WESAD
 ```
 
-Run the full pipeline:
+ECG: 700 Гц. Метка 2 означает стресс; 1, 3, 4 объединены в «без стресса».
+Метки 0, 5, 6, 7 исключаются из обучения и оценки. Это выбранная постановка
+эксперимента, а не универсальное определение психологического состояния.
 
-```bash
-python -m ecg_hci.cli run-all --dataset-dir WESAD --output-dir artifacts
+## Проверка Моделей
+
+```powershell
+python -m ecg_hci.cli evaluate --dataset-dir WESAD --output-dir artifacts/loso_v2 --protocol loso --seeds 42 43 44 --epochs 12 --batch-size 32
+python -m ecg_hci.cli evaluate --dataset-dir WESAD --output-dir artifacts/holdout_v2 --protocol repeated_holdout --seeds 42 43 44 --epochs 12 --batch-size 32
 ```
 
-Run only the baseline:
+Каждая проверка разделяет пользователей на четыре непересекающиеся группы:
+обучение, выбор модели/эпохи, калибровка вероятностей/порога и тест. В LOSO каждый
+испытуемый попадает в тест для каждого seed. Идентификаторы сохранены в артефактах.
+Завершённые проверки возобновляются только при совпадении конфигурации и версий
+реализации. Для новой методики используйте новую папку результатов.
 
-```bash
-python -m ecg_hci.cli train-baseline --dataset-dir WESAD --output-dir artifacts/baseline
+Окна по умолчанию 30 секунд, шаг 15 секунд. Фильтр 0,5-40 Гц применяется к уже
+завершённому окну. CNN получает нормализованный сигнал 256 Гц. Кэш хранит окна
+по испытуемым с отображением файлов в память. Масштабирование признаков и
+заполнение пропусков обучаются только на train. Дисбаланс CNN учитывается весами
+классов; аугментация применяется только при обучении.
+
+Результаты: Accuracy, Precision, Recall, macro F1, матрицы ошибок,
+проверка по испытуемым, сравнение с прогнозом большинства, оценка
+калибровки (Brier, log loss, ECE), ошибки по окнам и доля принятых прогнозов.
+Доверительные интервалы строятся по испытуемым, а не по перекрывающимся окнам.
+
+- `summary.json`, `report.md`: сводка и признак завершённости всего эксперимента.
+- `run_manifest.json`: параметры, версии зависимостей, хэши кода и данных.
+- `per_subject.csv`: результаты по испытуемым и seed.
+- `folds/<проверка>/baseline/bundle/` и `cnn/bundle/`: веса, калибровка и манифест.
+- `folds/<проверка>/<модель>/plots/`: матрица ошибок и график калибровки.
+- `folds/<проверка>/<модель>/predictions.csv`: прогнозы, время и качество сигнала.
+
+`--skip-cnn` запускает только классические модели. `--max-folds 1` предназначен для
+проверки запуска: такой результат явно помечается как неполный.
+
+## Потоковая HCI-Демонстрация
+
+После обучения укажите конкретный bundle. Пример:
+
+```powershell
+streamlit run ecg_hci/live_app.py -- --dataset-dir WESAD --bundle-dir artifacts/loso_v2/folds/loso_s42_S2/baseline/bundle
 ```
 
-Run only the neural model:
+Выберите испытуемого и создайте сессию. Воспроизведение подаёт в модель только
+ЭКГ по времени; метки в потоковый API не передаются. Первый прогноз доступен после
+30 секунд сигнала, последующие - через каждые 15 секунд. Это задержка накопления
+окна; вычислительная задержка измеряется отдельно.
 
-```bash
-python -m ecg_hci.cli train-cnn --dataset-dir WESAD --output-dir artifacts/cnn
+После нескольких уверенных оценок высокого стресса демонстрационный интерфейс
+упрощается и откладывает второстепенные уведомления. Сглаживание и гистерезис
+уменьшают частые переключения. Плохой сигнал или неуверенный прогноз отменяют
+адаптацию. Оценка вероятности не является измерением «процента стресса».
+
+Готовые веса для запуска без повторного обучения: `models/wesad_v2/baseline` и
+`models/wesad_v2/cnn`. Их происхождение описано в [models/README.md](models/README.md).
+
+Просмотр сохранённых CNN-прогнозов с истинными метками, ошибками и отказами:
+
+```powershell
+streamlit run ecg_hci/viewer_app.py -- --dataset-dir WESAD --run-dir reports/validation_v2/example_run
 ```
 
-Both baseline and CNN runs save metrics, predictions, and plots automatically.
+## API И Производительность
 
-- Metrics: `summary.json`, `train_metrics.json`, `val_metrics.json`, `test_metrics.json`
-- Predictions: `*.npz`
-- Error tables: `*_errors.csv`
-- Plots: `artifacts/<run>/plots/`
-  - confusion matrices
-  - per-subject macro F1
-  - per-subject accuracy
-  - CNN training loss and macro F1 curves
-
-Open the local viewer for real ECG windows and CNN predictions:
-
-```bash
-streamlit run ecg_hci/viewer_app.py -- --dataset-dir WESAD --run-dir artifacts/cnn
+```powershell
+python -m ecg_hci.cli serve --bundle-dir artifacts/loso_v2/folds/loso_s42_S2/baseline/bundle
 ```
 
-The viewer lets you:
+Документация: `http://127.0.0.1:8000/docs`. Создайте сессию через `POST /sessions`,
+затем отправляйте массив `samples`, частоту `fs` и последовательный
+`offset` через `POST /sessions/{id}/samples`. Повторные и переставленные фрагменты
+отклоняются. Сессии изолированы; размер запросов, очередь, память и срок жизни
+ограничены. SQLite содержит результаты, а не исходную ЭКГ.
 
-- choose `train`, `val`, or `test`
-- inspect windows for a concrete subject
-- filter incorrect predictions
-- see predicted stress probability over time
-- view the filtered real ECG window and the normalized model input used by the CNN
+```powershell
+python -m ecg_hci.cli replay --dataset-dir WESAD --subject S2 --bundle-dir artifacts/loso_v2/folds/loso_s42_S2/baseline/bundle --output-dir artifacts/replay --seconds 120
+python -m ecg_hci.cli benchmark --dataset-dir WESAD --subject S2 --bundle-dir artifacts/loso_v2/folds/loso_s42_S2/baseline/bundle --output-dir artifacts/benchmark --seconds 120 --users 1 8 32
+python -m ecg_hci.cli robustness --dataset-dir WESAD --subjects S2 --bundle-dir artifacts/loso_v2/folds/loso_s42_S2/baseline/bundle --output-dir artifacts/robustness
+```
 
-## Included Results
+Нагрузочная проверка измеряет throughput и p50/p95 задержки нескольких потоков
+ЭКГ в одном процессе. Это не доказательство распределённого Big Data.
+Подробнее: [docs/scaling.md](docs/scaling.md).
 
-The repository keeps a compact set of experiment outputs that are useful for review:
+## Воспроизводимость И Ограничения
 
-- final practical report: `reports/experiment_report.md`
-- article-ready practical section in Russian: `reports/practical_section_for_article.md`
-- compact verification run with plots: `artifacts/visual_check/`
-- dataset summaries: `artifacts/dataset_summary.json`, `artifacts/verification_dataset_summary.json`
+`python -m ecg_hci.cli environment` сохраняет установленные версии. CI настроен на
+проверку установки, научных инвариантов, API, потоковой обработки и сборки wheel.
+Загружать baseline-bundle следует из доверенного источника: sklearn использует
+pickle. Манифест проверяет целостность весов, а не доверие к автору.
 
-Main stored visualizations:
+WESAD содержит 15 лабораторных записей. Обобщение на повседневную деятельность,
+другие датчики и клинические задачи этим экспериментом не подтверждается.
+Пользовательское исследование пользы адаптации пока не проведено; подготовлен
+[протокол исследования](docs/hci_study.md). Эту часть нельзя заменить метриками модели.
 
-- baseline vs CNN comparison: `artifacts/visual_check/baseline/plots/model_comparison.png`
-- CNN training loss: `artifacts/visual_check/cnn/plots/training_loss.png`
-- CNN test confusion matrix: `artifacts/visual_check/cnn/plots/test_confusion_matrix.png`
+`artifacts/visual_check/` и `reports/experiment_report.md` относятся к историческому
+эксперименту до исправления предобработки, детектора и оценки train. Для новых
+выводов используйте результаты `*_v2`, проверяя `complete` в сводке.
 
-## Notes
+Для тестов без WESAD есть `make-fixture`; эти данные обозначены как
+синтетические и не подтверждают распознавание реального стресса.
 
-- The implementation intentionally uses already installed dependencies only: `numpy`, `scipy`, `pandas`, `scikit-learn`, `torch`, and `wfdb`.
-- The binary task is the most reliable starting point for the practical part because it aligns well with the project goal and the available WESAD protocol labels.
+Для пилотного A/B-сбора включите «Запись сравнения интерфейсов A/B». Назначение
+условий сбалансировано блоками по четыре участника. Сохраняются ответы, время
+и шесть самооценок нагрузки. Нужны согласованный протокол и реальные участники.
+Анализ: `python -m ecg_hci.cli analyze-study --database artifacts/live_hci_events.sqlite3.study.sqlite3 --output-dir artifacts/study`.

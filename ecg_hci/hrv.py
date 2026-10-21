@@ -98,15 +98,24 @@ def _detect_r_peaks_wfdb(ecg: np.ndarray, fs: float) -> np.ndarray:
 
 def _detect_r_peaks_scipy(ecg: np.ndarray, fs: float) -> np.ndarray:
     centered = ecg - np.median(ecg)
-    scale = np.std(centered)
-    if not np.isfinite(scale) or scale == 0:
-        scale = 1.0
-    normalized = centered / scale
-
-    min_distance = max(int(0.25 * float(fs)), 1)
-    prominence = max(0.35, 0.5 * float(np.std(normalized)))
-    peaks, _ = find_peaks(normalized, distance=min_distance, prominence=prominence)
-    return np.asarray(peaks, dtype=int)
+    if centered.size < fs or np.std(centered) < 1e-10:
+        return np.empty(0, dtype=int)
+    # QRS energy suppresses broad P/T waves and is invariant to lead polarity.
+    sos = butter(3, [8, min(25, fs * 0.4)], fs=fs, btype="bandpass", output="sos")
+    qrs = sosfiltfilt(sos, centered)
+    width = max(1, int(0.08 * fs))
+    energy = np.convolve(qrs ** 2, np.ones(width) / width, mode="same")
+    reference = float(np.percentile(energy, 99))
+    if reference < 1e-15:
+        return np.empty(0, dtype=int)
+    candidates, _ = find_peaks(energy, distance=max(1, int(0.3 * fs)),
+                               height=reference * 0.15, prominence=reference * 0.1)
+    radius = max(1, int(0.08 * fs))
+    refined = []
+    for candidate in candidates:
+        lo, hi = max(0, candidate - radius), min(len(centered), candidate + radius + 1)
+        refined.append(lo + int(np.argmax(np.abs(centered[lo:hi]))))
+    return np.unique(np.asarray(refined, dtype=int))
 
 
 def detect_r_peaks(
@@ -148,6 +157,7 @@ def compute_rr_intervals(
     fs: float,
     min_rr_seconds: float = 0.3,
     max_rr_seconds: float = 2.0,
+    preserve_gaps: bool = False,
 ) -> np.ndarray:
     """Compute RR intervals in seconds and drop implausible values."""
 
@@ -159,6 +169,8 @@ def compute_rr_intervals(
     valid = np.isfinite(rr_seconds)
     valid &= rr_seconds >= float(min_rr_seconds)
     valid &= rr_seconds <= float(max_rr_seconds)
+    if preserve_gaps:
+        return np.where(valid, rr_seconds, np.nan)
     return rr_seconds[valid]
 
 
@@ -173,15 +185,17 @@ def compute_hrv_features(
         RR intervals expressed in seconds.
     """
 
-    rr = np.asarray(rr_intervals, dtype=float)
-    rr = rr[np.isfinite(rr)]
+    original_rr = np.asarray(rr_intervals, dtype=float)
+    rr = original_rr[np.isfinite(original_rr)]
 
     if rr.size == 0:
         return {name: np.nan for name in HRV_FEATURE_NAMES}
 
     mean_rr_seconds = float(np.mean(rr))
     rr_ms = rr * 1000.0
-    diff_rr_ms = np.diff(rr_ms)
+    # Rejected beats split the sequence; do not invent adjacent NN intervals across gaps.
+    diff_rr_ms = np.diff(original_rr * 1000)
+    diff_rr_ms = diff_rr_ms[np.isfinite(diff_rr_ms)]
 
     if rr_ms.size > 1:
         sdnn_ms = float(np.std(rr_ms, ddof=1))
@@ -219,7 +233,7 @@ def extract_hrv_features(
     """Convenience helper that runs the full ECG -> HRV pipeline."""
 
     r_peaks = detect_r_peaks(ecg, fs=fs, prefer_wfdb=prefer_wfdb, apply_filter=apply_filter)
-    rr_intervals = compute_rr_intervals(r_peaks, fs=fs)
+    rr_intervals = compute_rr_intervals(r_peaks, fs=fs, preserve_gaps=True)
     return compute_hrv_features(rr_intervals)
 
 

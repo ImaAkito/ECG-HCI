@@ -13,6 +13,14 @@ class WindowConfig:
     min_valid_fraction: float = 0.95
     majority_fraction: float = 0.95
 
+    def __post_init__(self) -> None:
+        if not np.isfinite(self.window_seconds) or self.window_seconds <= 0:
+            raise ValueError("window_seconds must be finite and positive")
+        if not 0 <= self.overlap < 1:
+            raise ValueError("overlap must be in [0, 1)")
+        if not 0 < self.min_valid_fraction <= 1 or not 0 < self.majority_fraction <= 1:
+            raise ValueError("Label fractions must be in (0, 1]")
+
 
 def bandpass_filter(
     signal: np.ndarray,
@@ -24,6 +32,8 @@ def bandpass_filter(
     """Apply a stable Butterworth bandpass filter to the ECG signal."""
     if signal.ndim != 1:
         raise ValueError("bandpass_filter expects a 1D signal.")
+    if fs <= 0 or not np.all(np.isfinite(signal)):
+        raise ValueError("Sampling rate must be positive and ECG samples finite")
     nyquist = fs / 2.0
     low = max(lowcut / nyquist, 1e-5)
     high = min(highcut / nyquist, 0.999)

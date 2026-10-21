@@ -61,7 +61,13 @@ class WindowedDataset:
 
 def list_subject_ids(dataset_dir: str | Path) -> list[str]:
     root = Path(dataset_dir)
-    subject_ids = [path.name for path in root.iterdir() if path.is_dir() and path.name.startswith("S")]
+    if not root.is_dir():
+        raise FileNotFoundError(f"Dataset directory not found: {root}. See README for WESAD setup.")
+    subject_ids = [path.name for path in root.iterdir()
+                   if path.is_dir() and path.name.startswith("S") and path.name[1:].isdigit()
+                   and any((path / f"{path.name}{suffix}").is_file() for suffix in (".pkl", ".npz"))]
+    if not subject_ids:
+        raise ValueError(f"No WESAD S*/S*.pkl recordings found in {root}")
     return sorted(subject_ids, key=lambda item: int(item[1:]))
 
 
@@ -70,11 +76,22 @@ def subject_pickle_path(dataset_dir: str | Path, subject_id: str) -> Path:
 
 
 def load_subject_record(dataset_dir: str | Path, subject_id: str) -> SubjectRecord:
+    compact_path = Path(dataset_dir) / subject_id / f"{subject_id}.npz"
+    if compact_path.is_file():
+        with np.load(compact_path, allow_pickle=False) as compact:
+            ecg = compact["ecg"].astype(np.float32).reshape(-1)
+            labels = compact["labels"].astype(np.int16).reshape(-1)
+            fs = int(compact["fs"])
+        if fs != CHEST_ECG_FS or not len(ecg) or len(ecg) != len(labels):
+            raise ValueError(f"Invalid compact WESAD record: {compact_path}")
+        return SubjectRecord(subject_id, ecg, labels, fs)
     path = subject_pickle_path(dataset_dir, subject_id)
     with path.open("rb") as handle:
         payload = pickle.load(handle, encoding="latin1")
     ecg = np.asarray(payload["signal"]["chest"]["ECG"]).reshape(-1).astype(np.float32)
     labels = np.asarray(payload["label"]).reshape(-1).astype(np.int16)
+    if len(ecg) != len(labels) or not len(ecg):
+        raise ValueError(f"ECG/label length mismatch or empty record: {subject_id}")
     return SubjectRecord(subject_id=subject_id, ecg=ecg, labels=labels, fs=CHEST_ECG_FS)
 
 
@@ -151,6 +168,7 @@ def collect_windowed_dataset(
     highcut: float = 40.0,
     target_fs: int | None = 256,
     normalize: bool = True,
+    filter_scope: str = "window",
 ) -> WindowedDataset:
     config = config or WindowConfig()
     x_windows: list[np.ndarray] = []
@@ -158,13 +176,20 @@ def collect_windowed_dataset(
     subject_refs: list[str] = []
     kept_windows: list[LabeledWindow] = []
     model_fs = target_fs or CHEST_ECG_FS
+    if filter_scope not in {"window", "record"}:
+        raise ValueError("filter_scope must be window or record")
 
     for subject_id in subject_ids:
         record = load_subject_record(dataset_dir, subject_id)
-        filtered = bandpass_filter(record.ecg, fs=record.fs, lowcut=lowcut, highcut=highcut)
+        filtered = (bandpass_filter(record.ecg, fs=record.fs, lowcut=lowcut, highcut=highcut)
+                    if filter_scope == "record" else record.ecg)
         windows = build_labeled_windows(subject_id, record.labels, record.fs, task_mode, config)
         for window in windows:
             segment = filtered[window.start : window.end]
+            if not np.all(np.isfinite(segment)):
+                continue
+            if filter_scope == "window":
+                segment = bandpass_filter(segment, fs=record.fs, lowcut=lowcut, highcut=highcut)
             prepared = prepare_ecg_window(
                 segment,
                 original_fs=record.fs,

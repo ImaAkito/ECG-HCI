@@ -1,0 +1,132 @@
+{
+  "data_source": "WESAD",
+  "protocol": "loso",
+  "planned_folds": 15,
+  "completed_folds": 15,
+  "complete": true,
+  "models": {
+    "baseline": {
+      "f1_macro": {
+        "mean": 0.7011485011124342,
+        "std_between_subjects": 0.1691480481649705,
+        "subjects": 15,
+        "ci95": [
+          0.6247922741217896,
+          0.7847574345770114
+        ],
+        "method": "subject-cluster percentile bootstrap"
+      },
+      "accuracy": {
+        "mean": 0.8435753298003443,
+        "std_between_subjects": 0.08873665630866603,
+        "subjects": 15,
+        "ci95": [
+          0.7998589155747282,
+          0.8870268195338469
+        ],
+        "method": "subject-cluster percentile bootstrap"
+      }
+    },
+    "majority": {
+      "f1_macro": {
+        "mean": 0.43760997747706265,
+        "std_between_subjects": 0.002647653284041614,
+        "subjects": 15,
+        "ci95": [
+          0.43622072168466075,
+          0.4387657315950932
+        ],
+        "method": "subject-cluster percentile bootstrap"
+      },
+      "accuracy": {
+        "mean": 0.7781620385121906,
+        "std_between_subjects": 0.008331826616510638,
+        "subjects": 15,
+        "ci95": [
+          0.7738155497115918,
+          0.7818115750442339
+        ],
+        "method": "subject-cluster percentile bootstrap"
+      }
+    }
+  },
+  "paired_comparisons": {
+    "baseline_minus_majority": {
+      "mean": 0.2635385236353716,
+      "std_between_subjects": 0.1704652841930074,
+      "subjects": 15,
+      "ci95": [
+        0.1869040590642967,
+        0.347801168414262
+      ],
+      "method": "subject-cluster percentile bootstrap"
+    }
+  },
+  "human_study": "not_conducted",
+  "settings": {
+    "protocol": "loso",
+    "seeds": [
+      42
+    ],
+    "epochs": 12,
+    "batch_size": 32,
+    "target_fs": 256,
+    "include_cnn": false,
+    "device": "auto",
+    "window_config": {
+      "window_seconds": 10.0,
+      "overlap": 0.5,
+      "min_valid_fraction": 0.95,
+      "majority_fraction": 0.95
+    },
+    "provenance": {
+      "source": "WESAD",
+      "url": "https://uni-siegen.sciebo.de/s/HGdUkoNlW1Ub0Gx/download",
+      "archive_sha1": "bae786bf599ef28e42e1c2e18da9b84d685e84e7",
+      "subjects": [
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10",
+        "S11",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S17"
+      ],
+      "sampling_rate_hz": 700,
+      "conversion": "Chest ECG cast to float32, labels to int16; no filtering or relabeling"
+    },
+    "cache_keys": {
+      "S2": "windows_c11a66b30969d868f9c0ecdd00be719688264c12715314dbd1e90b66582fce55",
+      "S3": "windows_5aeb23c728630357e4ae1e968acef4448e0108a1a3deebe93eb8c220f936fba9",
+      "S4": "windows_5f8554144afd6138af0b0134df344851b5a3123917b459c58eb3bc40acbc96d8",
+      "S5": "windows_ac78eff1ab2434ea6751b3706a2ceb537725233384340e41177d519463c931a5",
+      "S6": "windows_ded04b2fc74521679b09141bb2be2f6d83883c9450cd14b62cda4e8c5f38ff8e",
+      "S7": "windows_61e25b408ae28969441bc54aac0085c0fe2625202f9323ca94b00864eae497fb",
+      "S8": "windows_ef73f03f33b973eeda89137e08a662709332dd091f474051f914cda97fed3431",
+      "S9": "windows_e6532906655d11c9c458cf2fc00bcd212feb691e30344005e7b79a1a03b5e92f",
+      "S10": "windows_36b3443fcc4afe798600fb5d87fd5b3901573b6a551e9c4a61c7e7358c15c1dd",
+      "S11": "windows_25e364c09c3921aec74e2b760e7a7b5871d5683347401f0ea30c38e255e1a5d7",
+      "S13": "windows_b14ebfe8e11b83180fc32246c4ea9ea274966f6568cd85ed4979372fa837de0c",
+      "S14": "windows_18396194fa509d0f8dde4df0827a2785cfb2dcd54e6033245b37d61d99be354f",
+      "S15": "windows_5b8f2453f3d1a1c6da88ccbb40276b2d30ed7268a582e17e0e1a0847c0f220f8",
+      "S16": "windows_3880ef2515c86e890d74e7558be0fef142893b699e627c5c2fc49730a6c04c35",
+      "S17": "windows_29d16a732d9de56127d9278eec7133f069f1a88075809d0f4555451526c61461"
+    },
+    "implementation": {
+      "evaluation.py": "b03508b87d837b97127c635d3bc103d9cc7269c551b45188c1f9d9c503d2d625",
+      "neural.py": "c43199ac5c93eeacc5ea2abc0dc8854bb0da15b0cc36cb06bf74d5115c447688",
+      "calibration.py": "866bf8234c5461fb9f1512ff97578197c019a0086ff7c3fc9fcf1909fd2e2afb",
+      "bundle.py": "21e3b4c26fd08fd6e920f54a93e5e809cd076e953f8712560f184053f78c6bfa",
+      "quality.py": "321996358129ac540b38461ff05d6533e94442e086d511fd7bf5ee387ddfd915"
+    }
+  },
+  "interpretation": "Outer test subjects never used for model selection or calibration; CI clusters subjects, not overlapping windows."
+}

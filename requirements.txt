@@ -1,3 +1,4 @@
+-c constraints-runtime.txt
 numpy
 scipy
 pandas
@@ -6,5 +7,7 @@ torch
 matplotlib
 seaborn
 wfdb
-pypdf
+streamlit>=1.37
+fastapi>=0.115
+uvicorn>=0.30
 

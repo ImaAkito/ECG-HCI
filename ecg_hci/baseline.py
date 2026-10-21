@@ -34,6 +34,7 @@ from ecg_hci.metrics import (
     save_json,
 )
 from ecg_hci.preprocessing import WindowConfig
+from ecg_hci.splits import validate_subject_split
 from ecg_hci.visualization import (
     build_error_table,
     plot_confusion_matrix,
@@ -285,6 +286,7 @@ def build_hrv_feature_table(
 
 
 def _split_subject_lists(split: dict[str, Any]) -> tuple[list[str], list[str], list[str]]:
+    validate_subject_split(split)
     train_subjects = list(split["train"])
     val_subjects = list(split["val"])
     test_subjects = list(split["test"])

@@ -68,6 +68,8 @@ def make_display_frame(frame: pd.DataFrame, positive_prob_col: str, positive_pro
     display["true_label"] = display["true_label"].map(ru_label)
     display["pred_label"] = display["pred_label"].map(ru_label)
     display["correct"] = display["correct"].map(lambda value: "Да" if bool(value) else "Нет")
+    if "accepted" in display:
+        display["accepted"] = display["accepted"].map(lambda value: "Не оценивалось" if value is None else ("Да" if value else "Нет: отказ"))
     rename_map = {
         "subject_window_index": "№ окна",
         "start_sec": "Начало, с",
@@ -76,6 +78,7 @@ def make_display_frame(frame: pd.DataFrame, positive_prob_col: str, positive_pro
         "pred_label": "Прогноз",
         "correct": "Верно",
         "pred_confidence": "Уверенность прогноза",
+        "accepted": "Прогноз принят",
     }
     for column in [col for col in display.columns if col.startswith("prob_")]:
         if column == positive_prob_col:
@@ -101,8 +104,8 @@ def main() -> None:
 
     split_name = st.selectbox(
         "Часть выборки",
-        options=["train", "val", "test"],
-        index=2,
+        options=list(context.split),
+        index=list(context.split).index("test") if "test" in context.split else 0,
         format_func=lambda name: SPLIT_RU[name],
     )
     frame = get_prediction_frame(dataset_dir, run_dir, split_name)
@@ -116,14 +119,16 @@ def main() -> None:
         st.markdown(
             f"""
             - `S2`, `S3`, `S13` и т.д. — это **идентификаторы испытуемых** в WESAD.
-            - **Окно** — это один фрагмент ЭКГ фиксированной длины. В текущем запуске это примерно **30 секунд**.
+            - **Окно** — это фрагмент ЭКГ длиной **{context.window_config.window_seconds:g} секунд**.
             - Окна идут с перекрытием, поэтому соседние окна частично содержат один и тот же сигнал.
             - Синяя линия на графике сверху — это **предсказанная вероятность класса «{positive_prob_name_ru}»** для каждого окна.
             - Красные точки `ошибки модели` — это окна, где **прогноз не совпал с истинной меткой**.
             - `p` и `P(...)` — это **вероятность класса**, которую выдала нейросеть.
               Например, `P({positive_prob_name_ru}) = 0.407` означает, что модель оценила вероятность этого класса как `40.7%`.
-            - `Уверенность прогноза` — это вероятность того класса, который модель в итоге выбрала.
-              Если модель предсказала `без стресса` с уверенностью `0.60`, это значит, что она считает этот класс наиболее вероятным на `60%`.
+            - `Уверенность прогноза` — оценка выбранного класса, а не гарантия правильности ответа.
+            - Порог решения в этом запуске: **{context.decision_threshold:.2f}**. Он может отличаться от 0,5.
+            - `Прогноз принят = Нет: отказ` означает, что качество сигнала или уверенность не позволяют применять прогноз.
+              Для анализа ошибок таблица сохраняет ответ модели и на таких окнах. Сам отказ не считается верным ответом.
             """
         )
 
@@ -151,6 +156,7 @@ def main() -> None:
         overview_source,
         positive_class_name=positive_class,
         positive_class_display_name=positive_prob_name_ru,
+        decision_threshold=context.decision_threshold,
     )
     st.pyplot(overview_fig)
     st.download_button(
@@ -215,6 +221,7 @@ def main() -> None:
                 "Прогноз модели": ru_label(selected_row["pred_label"]),
                 "Прогноз верный": "Да" if bool(selected_row["correct"]) else "Нет",
                 "Уверенность прогноза": float(selected_row["pred_confidence"]),
+                "Прогноз принят": ("Не оценивалось" if selected_row.get("accepted") is None else bool(selected_row["accepted"])),
                 **{
                     f"P({ru_label(col.replace('prob_', ''))})": float(selected_row[col])
                     for col in subject_frame.columns
@@ -235,6 +242,7 @@ def main() -> None:
                 "Прогноз",
                 "Верно",
                 "Уверенность прогноза",
+                "Прогноз принят",
                 *[col for col in display_subject_frame.columns if col.startswith("P(")],
             ]
         ],

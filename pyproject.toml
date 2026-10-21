@@ -2,6 +2,7 @@
 name = "ecg-hci"
 version = "0.1.0"
 description = "ECG-based user state classification experiments on WESAD for HCI."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.2",
@@ -10,7 +11,23 @@ dependencies = [
     "scikit-learn>=1.7",
     "torch>=2.8",
     "wfdb>=4.3",
+    "matplotlib>=3.8",
+    "streamlit>=1.37",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "build>=1.2"]
+
+[project.scripts]
+ecg-hci = "ecg_hci.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ecg_hci*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [build-system]
 requires = ["setuptools>=68"]
